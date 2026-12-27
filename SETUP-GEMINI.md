@@ -1,9 +1,13 @@
-# Cài đặt skill `gemini-web-image` — từng bước
+# Cài đặt Gemini Web Image
 
-Làm lần lượt từ bước 1 → 7. Mỗi bước có lệnh cho **Windows (PowerShell)** và **macOS/Linux (bash)** — chép nguyên khối dán vào terminal.
-Mất khoảng 10 phút. Chỉ làm một lần mỗi máy (bước 3 làm cho mỗi dự án nếu cài skill theo dự án).
+Hướng dẫn dành cho Codex và Claude Code chạy trên máy, với lệnh cho Windows (PowerShell), macOS và Linux (Bash).
 
-> Quy ước: `<DỰ ÁN>` = thư mục gốc dự án. Ví dụ dưới đây cài skill **vào dự án** (`<DỰ ÁN>/.claude/skills/`). Cài cho riêng mình, mọi dự án thì thay bằng `~/.claude/skills/` (Windows: `$env:USERPROFILE\.claude\skills\`).
+| Agent | Cài cho một dự án | Cài cho mọi dự án của bạn |
+|---|---|---|
+| Codex | `<DỰ ÁN>/.agents/skills/` | `~/.agents/skills/` |
+| Claude Code | `<DỰ ÁN>/.claude/skills/` | `~/.claude/skills/` |
+
+Với agent khác có hỗ trợ `SKILL.md`, chép cả thư mục skill vào vị trí agent đó đọc skill. Máy chạy agent cần gọi được Node.js và trình duyệt đã đăng nhập Gemini. PHP có GD hỗ trợ WebP dùng cho các bước xử lý ảnh.
 
 ---
 
@@ -12,7 +16,7 @@ Mất khoảng 10 phút. Chỉ làm một lần mỗi máy (bước 3 làm cho m
 **Windows**
 ```powershell
 node -v                     # cần v20 trở lên
-php -v                      # cần để đổi ảnh sang WebP (optimize-image.php), make-band.php, dự án SkillDo
+php -v                      # cần để đổi ảnh sang WebP, tạo bản resize và ghép dải
 php -m | Select-String gd   # phải ra "gd"
 php -r "var_dump(function_exists('imagewebp'));"   # phải ra bool(true)
 Test-Path "C:\Program Files\Google\Chrome\Application\chrome.exe"   # True = có Chrome
@@ -33,41 +37,44 @@ Nếu thiếu Node, tải bản LTS tại https://nodejs.org. Nếu thiếu Chro
 
 ## Bước 2 — Lấy mã nguồn từ GitHub
 
-**Clone bằng Git** (PowerShell, macOS hoặc Linux). Thay `OWNER/REPO` bằng tên tài khoản và tên repo trên GitHub.
+**Clone bằng Git** (PowerShell, macOS hoặc Linux).
 
 ```bash
-git clone "https://github.com/OWNER/REPO.git" claude-image-skills
-cd claude-image-skills
+git clone "https://github.com/TripleT511/gemini-web-image.git"
+cd gemini-web-image
 ```
 
 **Tải ZIP** bằng nút **Code → Download ZIP** trên GitHub. Giải nén rồi mở terminal tại thư mục chứa `README.md` và `skills/`.
 
 ---
 
-## Bước 3 — Chép skill vào dự án
+## Bước 3 — Chép skill
 
-`model-router` là skill chung (chia việc theo model cho mọi loại task). **Đã có `model-router` ở tài khoản claude.ai hoặc ở `~/.claude/skills/` thì bỏ dòng chép `model-router`** — hai bản trùng tên dễ gọi nhầm. Chạy các lệnh dưới đây từ thư mục chứa `skills/`.
+Chạy các lệnh dưới đây từ thư mục vừa clone hoặc giải nén. Đổi `$P` thành thư mục gốc dự án và chọn dòng `$SkillRoot` tương ứng với agent. Nếu cài cho mọi dự án, dùng thư mục cá nhân trong bảng ở đầu hướng dẫn cho `$SkillRoot` (PowerShell dùng `$env:USERPROFILE` thay cho `~`).
 
 **Windows**
 ```powershell
 $P = "D:\duong\dan\du-an"          # <DỰ ÁN>
-New-Item -ItemType Directory -Force "$P\.claude\skills" | Out-Null
-Copy-Item -Recurse -Force .\skills\gemini-web-image "$P\.claude\skills\"
-Copy-Item -Recurse -Force .\skills\model-router     "$P\.claude\skills\"   # bỏ nếu đã có
+$SkillRoot = Join-Path $P ".agents\skills"    # Codex
+# $SkillRoot = Join-Path $P ".claude\skills"  # Claude Code
+New-Item -ItemType Directory -Force $SkillRoot | Out-Null
+Copy-Item -Recurse -Force .\skills\gemini-web-image -Destination $SkillRoot
+$S = Join-Path $SkillRoot "gemini-web-image\scripts"
 ```
 
 **macOS / Linux**
 ```bash
 P=~/duong/dan/du-an                # <DỰ ÁN>
-mkdir -p "$P/.claude/skills"
-cp -r skills/gemini-web-image "$P/.claude/skills/"
-cp -r skills/model-router     "$P/.claude/skills/"   # bỏ nếu đã có
+SkillRoot="$P/.agents/skills"      # Codex
+# SkillRoot="$P/.claude/skills"    # Claude Code
+mkdir -p "$SkillRoot"
+cp -r skills/gemini-web-image "$SkillRoot/"
+S="$SkillRoot/gemini-web-image/scripts"
 ```
 
-Repo dùng git thì thêm vào `.gitignore` của dự án:
-```
-.claude/skills/gemini-web-image/node_modules/
-```
+Nếu muốn dùng `model-router` trong Claude Code, chép thêm thư mục `skills/model-router` vào thư mục skill của Claude Code.
+
+Nếu commit skill vào repo dự án, thêm `node_modules/` vào `.gitignore` để bỏ qua các thư viện cài trên máy.
 
 ---
 
@@ -75,13 +82,13 @@ Repo dùng git thì thêm vào `.gitignore` của dự án:
 
 **Windows**
 ```powershell
-cd "$P\.claude\skills\gemini-web-image"
+cd "$SkillRoot\gemini-web-image"
 npm install
 ```
 
 **macOS / Linux**
 ```bash
-cd "$P/.claude/skills/gemini-web-image"
+cd "$SkillRoot/gemini-web-image"
 npm install
 ```
 
@@ -134,13 +141,7 @@ curl -s http://localhost:9222/json/version
 ```
 Ra một đoạn JSON có `"Browser": "Chrome/..."` là được.
 
-**2.4 Cho Claude Code luôn dùng Chrome này** — tạo/sửa `<DỰ ÁN>/.claude/settings.local.json` (file riêng của bạn, không commit):
-```json
-{
-  "env": { "GEMINI_CDP": "http://localhost:9222" }
-}
-```
-Chạy tay trong terminal thì đặt biến trước:
+**2.4 Đặt biến môi trường trước khi chạy script hoặc mở Codex CLI từ cùng terminal.**
 ```powershell
 $env:GEMINI_CDP = "http://localhost:9222"      # Windows
 ```
@@ -148,14 +149,19 @@ $env:GEMINI_CDP = "http://localhost:9222"      # Windows
 export GEMINI_CDP=http://localhost:9222        # macOS / Linux
 ```
 
+Nếu dùng Claude Code, có thể đặt biến này trong mục `env` của `<DỰ ÁN>/.claude/settings.local.json`.
+
 > Cách 2: mỗi lần khởi động lại máy phải chạy lại lệnh 2.1 (đăng nhập vẫn còn, không cần làm lại 2.2). Script không đóng Chrome của bạn sau khi tạo ảnh.
 
 ---
 
 ## Bước 6 — Tạo thử một ảnh
 
+Dùng các biến `$P` và `$S` đã khai báo ở bước 3. Lệnh chạy từ thư mục gốc dự án để nhận cả cấu hình resize nếu có.
+
 ```bash
-node scripts/gemini-image.mjs gen "Generate an image: a red apple on a white table, wide 16:9." test-apple.png
+cd "$P"
+node "$S/gemini-image.mjs" gen "Generate an image: a red apple on a white table, wide 16:9." test-apple.png
 ```
 
 Kết quả đúng (mất 30–90 giây):
@@ -164,24 +170,26 @@ WATERMARK: đã xoá logo (Classic Corner (Adaptive) (96px), score 1.00)
 WEBP: ...\test-apple.webp (2000x1125, 120 KB)
 SAVED: ...\test-apple.webp (download)
 ```
-Mở `test-apple.webp` xem (file `.png` đã được đổi sang `.webp`), góc dưới phải không còn ngôi sao Gemini → xoá file thử:
-```powershell
-Remove-Item test-apple.webp     # Windows
-```
-```bash
-rm test-apple.webp              # macOS / Linux
-```
+Mở `test-apple.webp` để kiểm tra ảnh và góc chứa logo Gemini.
 
 Thử công cụ ghép dải (tuỳ chọn, cần PHP + GD):
 ```bash
-php -d xdebug.mode=off scripts/make-band.php test-apple.webp band-test.webp 2000 333 right
+php -d xdebug.mode=off "$S/make-band.php" test-apple.webp band-test.webp 2000 333 right
 ```
+
+Sau khi kiểm tra xong, có thể xoá các ảnh thử.
 
 ---
 
-## Bước 7 — Cho phép Claude chạy lệnh không hỏi lại
+## Bước 7 — Dùng skill trong agent
 
-Thêm vào `<DỰ ÁN>/.claude/settings.json` (cả team) hoặc `<DỰ ÁN>/.claude/settings.local.json` (riêng bạn). Đã có file thì gộp vào mảng `allow` sẵn có:
+**Codex:** mở dự án trong Codex, rồi thử gọi skill bằng tên.
+
+```text
+$gemini-web-image Tạo ảnh banner 16:9 về dụng cụ điện cầm tay, lưu vào test-banner.png.
+```
+
+**Claude Code:** mở dự án và gọi `/gemini-web-image` với yêu cầu tương tự. Có thể lưu quyền chạy lệnh trong `<DỰ ÁN>/.claude/settings.json` (cả nhóm) hoặc `<DỰ ÁN>/.claude/settings.local.json` (riêng bạn). Đã có file thì gộp các mục vào mảng `allow`.
 
 ```json
 {
@@ -189,40 +197,56 @@ Thêm vào `<DỰ ÁN>/.claude/settings.json` (cả team) hoặc `<DỰ ÁN>/.cl
     "allow": [
       "Bash(node .claude/skills/gemini-web-image/scripts/gemini-image.mjs:*)",
       "Bash(php -d xdebug.mode=off .claude/skills/gemini-web-image/scripts/make-band.php:*)",
-      "Bash(php -d xdebug.mode=off .claude/skills/gemini-web-image/scripts/optimize-image.php:*)",
-      "Bash(php -d xdebug.mode=off .claude/skills/page-builder/scripts/media-variants.php:*)"
+      "Bash(php -d xdebug.mode=off .claude/skills/gemini-web-image/scripts/optimize-image.php:*)"
     ]
   }
 }
 ```
-Dòng `media-variants.php` chỉ cần cho dự án SkillDo CMS. Cài skill ở `~/.claude/skills/` thì sửa đường dẫn cho khớp.
+Cài skill ở thư mục cá nhân thì sửa các đường dẫn cho khớp. Nếu agent chưa thấy skill mới, mở lại dự án hoặc khởi động lại agent.
 
-Khởi động lại Claude Code (hoặc `/reload-skills`) để nhận skill mới. Gõ thử trong Claude Code:
+---
+
+## Cấu hình các bản resize
+
+Tạo file `gemini-image.config.json` ở thư mục gốc của **dự án sử dụng skill**. Bạn có thể commit file này để cả nhóm dùng chung kích thước.
+
+```json
+{
+  "variants": [
+    { "name": "thumb", "max": 480 },
+    { "name": "medium", "max": 960 },
+    { "name": "large", "max": 1440 }
+  ]
+}
 ```
-Tạo một ảnh banner 16:9 về dụng cụ điện cầm tay, lưu vào test-banner.png
+
+- `name` là hậu tố dùng trong tên file. Mỗi tên phải khác nhau, dùng chữ thường không dấu, số và dấu gạch ngang giữa các cụm.
+- `max` là giới hạn cạnh dài tính bằng pixel. Ảnh giữ tỉ lệ và chỉ thu nhỏ khi vượt giới hạn.
+- Các bản resize là WebP, lưu cạnh ảnh chính. Ví dụ `public/images/hero.webp` sinh thêm `hero-thumb.webp`, `hero-medium.webp` và `hero-large.webp`. Khi đường dẫn ảnh chính trùng với lần chạy trước, các bản resize tương ứng được cập nhật. Cờ `--no-webp` giữ định dạng ảnh chính.
+
+Chạy `gen` hoặc `clean` từ thư mục chứa file cấu hình. Script in đường dẫn ảnh chính ở `SAVED:` khi tạo ảnh mới và đường dẫn từng bản resize ở `VARIANTS:`.
+
+```bash
+node "$S/gemini-image.mjs" gen "<prompt>" public/images/hero.png
 ```
-Claude sẽ tự dùng skill, in `SAVED:` và báo `đường dẫn — prompt`.
+
+Dùng `"variants": []` để tắt bước tạo bản resize. Nếu dự án chưa có file cấu hình và đã tích hợp công cụ resize của Page Builder, script tiếp tục dùng quy trình của dự án đó.
 
 ---
 
 ## Lệnh hay dùng (tra nhanh)
 
+Dùng `$S` ở bước 3 làm đường dẫn đến thư mục `scripts` của skill.
+
 ```bash
-# đứng ở <DỰ ÁN>
-S=.claude/skills/gemini-web-image/scripts
-
-node $S/gemini-image.mjs login                                   # đăng nhập lại (hết phiên / đổi tài khoản)
-node $S/gemini-image.mjs gen "<prompt>" duong/dan/anh.png        # tạo ảnh (tự xoá logo, tự resize SkillDo)
-node $S/gemini-image.mjs gen "<prompt>" anh.png --keep-watermark # giữ logo Gemini
-node $S/gemini-image.mjs gen "<prompt>" anh.png --headed --keep-open --timeout 300   # xem trình duyệt khi lỗi
-node $S/gemini-image.mjs clean duong/dan/anh-co-san.png          # chỉ xoá logo cho ảnh có sẵn
-php -d xdebug.mode=off $S/make-band.php vao.webp ra.webp 2000 333 left   # ghép dải dẹt, chủ thể bên trái (ra WebP)
-php -d xdebug.mode=off $S/optimize-image.php anh-co-san.png             # đổi ảnh có sẵn sang WebP ≤ 2000px
-
-# SkillDo: tự sinh bản thumbnail/medium/large (script gen đã tự làm; chạy tay khi cần)
-php -d xdebug.mode=off .claude/skills/page-builder/scripts/media-variants.php demo --force
+node "$S/gemini-image.mjs" login                                   # đăng nhập lại (hết phiên / đổi tài khoản)
+node "$S/gemini-image.mjs" gen "<prompt>" duong/dan/anh.png        # tạo ảnh, sinh bản resize theo cấu hình
+node "$S/gemini-image.mjs" gen "<prompt>" anh.png --keep-watermark # giữ logo Gemini
+node "$S/gemini-image.mjs" gen "<prompt>" anh.png --headed --keep-open --timeout 300   # xem trình duyệt khi lỗi
+node "$S/gemini-image.mjs" clean duong/dan/anh-co-san.png          # xử lý ảnh có sẵn, gồm bản resize theo cấu hình
+php -d xdebug.mode=off "$S/make-band.php" vao.webp ra.webp 2000 333 left   # ghép dải dẹt, chủ thể bên trái (ra WebP)
+php -d xdebug.mode=off "$S/optimize-image.php" anh-co-san.png             # đổi ảnh có sẵn sang WebP ≤ 2000px
 ```
-(Windows PowerShell: thay `S=...` bằng `$S = ".claude/skills/gemini-web-image/scripts"` và dùng `$S` y như trên.)
 
 ---
 
@@ -231,14 +255,14 @@ php -d xdebug.mode=off .claude/skills/page-builder/scripts/media-variants.php de
 ```powershell
 # Windows: mỗi dự án một profile đăng nhập riêng
 $env:GEMINI_PROFILE_DIR = "$env:USERPROFILE\.gemini-profile-du-an-a"
-node .claude/skills/gemini-web-image/scripts/gemini-image.mjs login
+node "$S/gemini-image.mjs" login
 ```
 ```bash
 # macOS / Linux
 export GEMINI_PROFILE_DIR=~/.gemini-profile-du-an-a
-node .claude/skills/gemini-web-image/scripts/gemini-image.mjs login
+node "$S/gemini-image.mjs" login
 ```
-Muốn cố định cho một dự án: đặt `GEMINI_PROFILE_DIR` trong `env` của `<DỰ ÁN>/.claude/settings.local.json` (như bước 5, Cách 2.4).
+Dùng cùng biến `GEMINI_PROFILE_DIR` khi đăng nhập và khi tạo ảnh. Với Claude Code, có thể lưu biến này trong mục `env` của `<DỰ ÁN>/.claude/settings.local.json`.
 
 Đăng xuất hẳn: xoá thư mục profile (`~/.gemini-playwright-profile` hoặc thư mục bạn đặt trong `GEMINI_PROFILE_DIR`).
 
@@ -259,5 +283,6 @@ Muốn cố định cho một dự án: đặt `GEMINI_PROFILE_DIR` trong `env` 
 | `Gemini trả lời: ...` không có ảnh | Hết lượt tạo ảnh trong ngày / prompt bị từ chối → đọc câu trả lời, sửa prompt hoặc đợi |
 | `hết thời gian chờ` | Thêm `--timeout 300`; vẫn lỗi thì `--headed --keep-open` để xem |
 | PHP `Segmentation fault` | Do xdebug → luôn thêm `-d xdebug.mode=off` |
-| `CẢNH BÁO: media-variants lỗi` | PHP chưa có trong PATH hoặc thiếu GD → bước 1 |
+| `CẢNH BÁO: cấu hình resize` | Kiểm tra cú pháp JSON, tên trùng và giá trị `max` trong `gemini-image.config.json` |
+| `CẢNH BÁO: không tạo được bản resize` | Kiểm tra quyền ghi vào thư mục ảnh và PHP GD hỗ trợ WebP ở bước 1 |
 | `CẢNH BÁO: không đổi được sang webp` | PHP chưa có trong PATH, thiếu GD hoặc GD không hỗ trợ WebP → bước 1. Ảnh vẫn được lưu (PNG gốc) |

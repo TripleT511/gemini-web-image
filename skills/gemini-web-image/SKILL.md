@@ -1,17 +1,11 @@
 ---
 name: gemini-web-image
-description: LUÔN dùng skill này mỗi khi công việc cần một ảnh bitmap (ảnh hero, banner, thumbnail, background, ảnh minh họa, ảnh sản phẩm, ảnh cho bài viết/section/slide), kể cả khi người dùng không nhắc đến ảnh nhưng trang/thiết kế đang làm cần ảnh thay cho placeholder. Claude viết prompt, chạy script để Gemini web tạo ảnh và lưu thẳng vào dự án. Không tự vẽ bằng SVG/HTML.
+description: Tạo ảnh bitmap qua Gemini web và lưu vào dự án. Dùng khi người dùng chọn Gemini hoặc khi dự án dùng skill này cho ảnh hero, banner, thumbnail, hình nền, ảnh sản phẩm hay ảnh minh họa.
 ---
 
 # Gemini Web Image
 
-Gemini vẽ, Claude chỉ viết prompt + chạy **một lệnh**. Mục tiêu: tốn ít token nhất.
-
-Script: `<SKILL_DIR>/scripts/gemini-image.mjs` (SKILL_DIR là thư mục chứa file này: `.claude/skills/gemini-web-image` trong dự án hoặc `~/.claude/skills/gemini-web-image`).
-
-## Đi cùng skill `model-router`
-
-`model-router` là skill chung để chia mọi việc nhiều bước theo model (haiku/sonnet/opus); trong đó ảnh bitmap được giao cho Gemini qua skill này. Khi task vừa có code vừa có ảnh: chia phần code theo `model-router`, phần ảnh chạy script này ngay trong session chính (một lệnh, không cần subagent). Chưa cài `model-router` thì vẫn làm theo file này bình thường.
+Viết prompt rồi gọi script trong phiên hiện tại. Thay `<SKILL_DIR>` bằng đường dẫn thực tế tới thư mục chứa file `SKILL.md` đang được dùng.
 
 ## Khi nào dùng (tự động)
 
@@ -30,8 +24,8 @@ Script: `<SKILL_DIR>/scripts/gemini-image.mjs` (SKILL_DIR là thư mục chứa 
 4. Thấy `SAVED:` → chèn ảnh vào code (kèm `alt` ngắn) và làm tiếp việc khác. **Dùng đúng đường dẫn in ở dòng `SAVED:`** (đuôi `.webp`), không dùng đường dẫn đã truyền vào.
    - **Ảnh luôn là WebP, cạnh dài tối đa 2000px**: sau khi xoá watermark, script gọi `scripts/optimize-image.php` (PHP + GD) đổi ảnh sang `.webp` (chất lượng 85), thu nhỏ nếu cạnh dài > 2000px, xoá file gốc (dòng `WEBP:`). Đổi giới hạn: `--max 1600`. Giữ nguyên định dạng gốc (hiếm khi cần): `--no-webp`. Thiếu PHP/GD thì script in `CẢNH BÁO` và giữ ảnh gốc → báo người dùng. Ảnh có sẵn: `php "<SKILL_DIR>/scripts/optimize-image.php" <ảnh> [--max=2000]`.
    - Script tự xoá logo ngôi sao Gemini ở góc ảnh (dòng `WATERMARK:`; không nhận ra logo thì giữ nguyên ảnh). Giữ logo thì thêm `--keep-watermark`. Ảnh tạo từ trước: `node "<SKILL_DIR>/scripts/gemini-image.mjs" clean <ảnh>`.
-   - SkillDo CMS: lưu vào `storage/uploads/source/...` thì script tự chạy `media-variants.php` (skill page-builder) sinh bản thumbnail/medium/large (dòng `VARIANTS:`). Không thấy dòng đó thì tự chạy lệnh resize của dự án. Dự án khác: bỏ qua.
-   - **Không** mở ảnh ra xem (không Read ảnh), **không** tự tạo lại — người dùng sẽ tự xem và yêu cầu nếu cần.
+   - Chạy từ thư mục gốc của dự án để dùng danh sách trong `gemini-image.config.json`. Mỗi mục trong `variants` có `name` (hậu tố file) và `max` (cạnh dài tối đa, tính bằng pixel). Script in `VARIANTS:` cho từng bản WebP tạo cạnh ảnh chính. Nếu dự án đã tích hợp công cụ resize của Page Builder và chưa có file cấu hình, script dùng quy trình của dự án.
+   - Chỉ mở ảnh hoặc tạo lại ảnh khi người dùng yêu cầu.
 5. Báo cáo gọn: mỗi ảnh một dòng `đường dẫn — prompt`, để người dùng biết mà yêu cầu sửa.
 
 
@@ -52,7 +46,7 @@ Gemini chỉ ra khoảng 1:1 → 21:9; khung dẹt hơn mà `cover` thì mất p
 
 ## Khi người dùng bảo tạo lại / sửa ảnh
 
-Dùng lại prompt cũ, chỉnh đúng điểm người dùng nêu, ghi đè cùng đường dẫn (hoặc thêm hậu tố `-v2` nếu người dùng muốn giữ bản cũ). Chỉ Read ảnh nếu người dùng nhờ xem.
+Dùng lại prompt cũ, chỉnh đúng điểm người dùng nêu, ghi đè cùng đường dẫn (hoặc thêm hậu tố `-v2` nếu người dùng muốn giữ bản cũ).
 
 ## Lỗi
 

@@ -1,16 +1,16 @@
-# Bộ skill Model Router + tạo ảnh Gemini cho Claude Code
+# Gemini Web Image
+
+Skill tạo ảnh qua Gemini web cho **Codex** và **Claude Code** chạy trên máy. Agent viết prompt rồi gọi script để tạo ảnh bằng tài khoản Google của bạn và lưu vào dự án. Script có thể xoá logo ngôi sao, đổi sang WebP, tạo bản resize theo cấu hình và ghép dải banner.
 
 | Skill | Làm gì |
 |---|---|
-| `model-router` | **Skill chung cho mọi việc nhiều bước** (code, sửa lỗi, review, refactor, dựng giao diện, seed dữ liệu…): Claude chia việc và giao từng phần cho model rẻ nhất đủ sức (haiku/sonnet/opus) để tiết kiệm quota. Việc ảnh thì giao cho Gemini. Chỉ là hướng dẫn, không có script. |
-| `gemini-web-image` | Claude viết prompt, script mở Gemini web (tài khoản Google của bạn) tạo ảnh và lưu thẳng vào dự án. Tự **xoá logo ngôi sao Gemini**, tự **sinh bản resize** (SkillDo CMS), có công cụ **ghép dải banner dẹt**. Claude chỉ tốn token cho prompt + một dòng kết quả. |
-
-**Vì sao đóng gói chung:** `model-router` dùng độc lập cho mọi loại việc, không riêng gì ảnh. Nhưng `gemini-web-image` chỉ tối ưu hết khi có `model-router` đi kèm: router là chỗ quy định "ảnh → Gemini, không vẽ SVG, không lái trình duyệt, không giao subagent", và khi dựng một trang có ảnh thì router chia phần code cho sonnet/haiku còn phần ảnh cho Gemini. Thiếu router thì Claude vẫn tạo được ảnh nhưng dễ dùng model đắt cho cả việc, hoặc tự vẽ SVG thay ảnh thật. Đã có `model-router` (vd trên tài khoản claude.ai) thì chỉ cần cài `gemini-web-image`.
+| `gemini-web-image` | Skill chính. Cài riêng cho Codex, Claude Code hoặc agent hỗ trợ `SKILL.md` và chạy được lệnh trên máy. |
+| `model-router` | Skill tùy chọn dành cho Claude Code. Chia việc nhiều bước và giao từng phần cho Haiku, Sonnet hoặc Opus. |
 
 Kèm theo: `CLAUDE-RULES.md` — các quy tắc mẫu để chép vào `CLAUDE.md` của dự án hoặc của riêng bạn.
 
 ```
-claude-image-skills/
+gemini-web-image/
 ├── README.md                 ← file này (giới thiệu, cách dùng, quy tắc theo dev)
 ├── SETUP-GEMINI.md           ← cài đặt + đăng nhập Gemini từng bước, kèm lệnh chép dán
 ├── CLAUDE-RULES.md           ← quy tắc mẫu cho CLAUDE.md
@@ -35,26 +35,24 @@ Lõi xử lý watermark lấy từ [Gemini Watermark Remover](https://github.com
 
 ## 1. Cài đặt và đăng nhập
 
-Làm theo **[SETUP-GEMINI.md](SETUP-GEMINI.md)** để kiểm tra máy, clone hoặc tải ZIP từ GitHub, chép skill vào dự án, cài thư viện và đăng nhập Gemini. Hướng dẫn có lệnh cho Windows, macOS và Linux.
-
-> **claude.ai (web)**: chỉ `model-router` tải lên được (nén thư mục `model-router/` thành zip, xoá bản cũ cùng tên rồi tải lên). `gemini-web-image` cần chạy script trên máy nên chỉ dùng trong Claude Code.
+Với Codex, chép thư mục `skills/gemini-web-image` vào `.agents/skills/` của dự án. Với Claude Code, chép vào `.claude/skills/`. Sau đó cài thư viện và đăng nhập Gemini trên máy chạy script. Xem lệnh dành cho Windows, macOS và Linux trong [SETUP-GEMINI.md](SETUP-GEMINI.md).
 
 ---
 
 ## 2. Cách dùng
 
-Bình thường **không cần nhắc Claude** dùng Gemini: skill tự kích hoạt khi việc đang làm cần ảnh (banner, hero, thumbnail…). Chỉ cần nói ảnh để làm gì, muốn phong cách gì; chưa ưng thì bảo "tạo lại ảnh X, sáng hơn".
+Trong dự án đã cài skill, mô tả ảnh cần tạo, mục đích và phong cách mong muốn. Trong Codex, có thể gọi trực tiếp bằng `$gemini-web-image`.
 
-Lệnh (để tự chạy hoặc để biết Claude đang làm gì):
+Các lệnh có thể chạy trực tiếp từ terminal.
 
 | Lệnh | Tác dụng |
 |---|---|
-| `gemini-image.mjs gen "<prompt>" <ảnh.png>` | Tạo ảnh → xoá logo → đổi sang WebP ≤ 2000px → lưu → (SkillDo) sinh bản resize. Đường dẫn cuối in ở dòng `SAVED:` (đuôi `.webp`) |
+| `gemini-image.mjs gen "<prompt>" <ảnh.png>` | Tạo ảnh, xoá logo, đổi sang WebP ≤ 2000px và tạo các bản resize đã cấu hình. Đường dẫn ảnh chính in ở dòng `SAVED:` |
 | `php optimize-image.php <ảnh> [--max=2000]` | Đổi một ảnh có sẵn sang WebP, thu nhỏ cạnh dài về 2000px, xoá file gốc |
 | `... gen ... --keep-watermark` | Giữ logo Gemini |
 | `... gen ... --headed --keep-open` | Hiện trình duyệt, không đóng — để xem lỗi |
 | `... gen ... --timeout 300` | Chờ lâu hơn (mặc định 180 giây) |
-| `gemini-image.mjs clean <ảnh>` | Chỉ xoá logo cho ảnh có sẵn (+ resize SkillDo) |
+| `gemini-image.mjs clean <ảnh>` | Xoá logo, đổi sang WebP và tạo các bản resize cho ảnh có sẵn |
 | `php -d xdebug.mode=off make-band.php <vào> <ra.webp> [rộng] [cao] [right\|left]` | Ghép thành dải ngang dẹt theo khung (mặc định 2000×333, chủ thể bên phải; ra WebP, cạnh dài ≤ 2000px) |
 
 ### Xoá watermark
@@ -68,25 +66,21 @@ Lệnh (để tự chạy hoặc để biết Claude đang làm gì):
 
 Ảnh Gemini trả về là PNG rất nặng (ảnh 21:9 ~3168×1344, 7–8MB). Sau khi xoá logo, script gọi `optimize-image.php` đổi sang `.webp` (chất lượng 85), thu nhỏ cạnh dài về tối đa 2000px và xoá file PNG (dòng `WEBP:`). Thường còn 100–200KB/ảnh. Cần **PHP có GD hỗ trợ WebP**; thiếu thì script in `CẢNH BÁO` và giữ ảnh gốc. Tuỳ chọn: `--max 1600` (đổi giới hạn), `--no-webp` (giữ định dạng gốc).
 
-### Resize ảnh (SkillDo CMS)
+### Cấu hình các bản resize
 
-Upload ảnh qua admin thì CMS tự sinh bản `thumbnail/medium/large`. Ảnh script ghi thẳng vào `storage/uploads/source/` thì **không** — thiếu các bản đó là ảnh 404 ("IMAGE NOT AVAILABLE").
-Script tự lo: lưu vào `storage/uploads/source/...` và dự án có `.claude/skills/page-builder/scripts/media-variants.php` thì tự chạy, in dòng `VARIANTS:`. Ghi đè ảnh cũ thì tự thêm `--force`. Dự án không phải SkillDo: bước này tự bỏ qua.
-
-Tự chạy tay khi cần:
-```bash
-php -d xdebug.mode=off .claude/skills/page-builder/scripts/media-variants.php demo [--force]
-```
+Đặt `gemini-image.config.json` ở thư mục gốc của dự án và khai báo tên, giới hạn cạnh dài cho từng bản. Ví dụ ảnh `hero.webp` có thể tạo thêm `hero-thumb.webp`, `hero-medium.webp` và `hero-large.webp` trong cùng thư mục. Xem [mẫu cấu hình và cách chạy](SETUP-GEMINI.md#cấu-hình-các-bản-resize).
 
 ### Bố cục ảnh tuỳ theo khung
 
-Không có bố cục cố định: Claude đo khung chứa ảnh (desktop + mobile), xem chữ/nút nào phủ lên và nằm ở đâu, rồi đặt chủ thể vào vùng trống, chọn tỉ lệ theo khung và quyết định ảnh có chữ hay không (khung đã có tiêu đề HTML thì ảnh không chữ). Chi tiết trong `SKILL.md` mục "Đọc khung trước khi viết prompt".
+Agent đo khung chứa ảnh trên desktop và mobile, xem chữ hoặc nút nào phủ lên ảnh, rồi đặt chủ thể vào vùng trống và chọn tỉ lệ theo khung. Chi tiết trong `SKILL.md` mục "Đọc khung trước khi viết prompt".
 
 Khung dẹt hơn 21:9 (dải 5:1 trở lên): Gemini không vẽ thẳng được tỉ lệ đó, `cover` sẽ cắt mất phần lớn chiều cao. Cách làm: prompt dồn chủ thể về bên không có chữ → `make-band.php <vào> <ra> <rộng> <cao> <right|left>` theo khung thật (giữ trọn chủ thể, phía kia trong suốt mờ dần) → resize nếu cần → xem trang ở desktop + mobile.
 
 ---
 
-## 3. Mỗi dev một bộ quy tắc
+## 3. Quy tắc dự án
+
+Với Codex, đặt quy tắc riêng của dự án trong `AGENTS.md`. Danh sách kích thước ảnh vẫn được khai báo trong `gemini-image.config.json`.
 
 Claude Code đọc nhiều file `CLAUDE.md`, ghép lại theo thứ tự (file sau bổ sung/ghi đè file trước):
 

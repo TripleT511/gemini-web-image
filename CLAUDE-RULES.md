@@ -14,16 +14,17 @@ Chép khối cần dùng vào `CLAUDE.md` (cả team), `CLAUDE.local.md` (riêng
 - Bố cục, tỉ lệ, có chữ hay không là **tuỳ khung chứa ảnh**, không cố định: trước khi viết prompt phải đo khung thật (desktop + mobile) và xem chữ/nút nào phủ lên, nằm ở đâu → chủ thể đặt vào vùng trống, tỉ lệ ghi trong prompt theo khung (xem SKILL.md mục "Đọc khung trước khi viết prompt"). Không tự cắt ảnh; khung hiển thị lo bằng aspect-ratio/object-fit.
 - Khung dẹt hơn 21:9 (dải 5:1 trở lên): Gemini không vẽ thẳng được → prompt dồn chủ thể về bên không có chữ, rồi ghép bằng `make-band.php` với kích thước + bên (`right|left`) theo khung thật. Xem trang ở desktop + mobile sau khi gắn.
 - Script tự xoá logo ngôi sao Gemini (dòng `WATERMARK:`). Muốn giữ thì thêm `--keep-watermark`.
+- Chạy từ thư mục gốc dự án nếu dùng `gemini-image.config.json` để tạo các bản resize. Lấy đường dẫn từng bản từ các dòng `VARIANTS:`.
 - Ngoại lệ placeholder: script Gemini lỗi thì để placeholder + TODO rồi làm tiếp, báo người dùng.
 - Không dùng Gemini cho logo, icon (dùng SVG/icon font có sẵn) và ảnh người dùng đã cung cấp.
 ```
 
-## Khối 2 — Ảnh trong SkillDo CMS (thêm vào khối 1 nếu dự án là SkillDo)
+## Khối 2 — Ảnh trong dự án dùng Page Builder
 
 ```markdown
 - Lưu thẳng vào `storage/uploads/source/demo/` (tách dự án thì `demo/<tên>/`), không qua thư mục trung gian, không đặt trong theme. Field ảnh ghi dạng ngắn, dùng đúng đường dẫn ở dòng `SAVED:` (đuôi `.webp`), vd `demo/hero.webp`.
 - ⛔ Ảnh raster trong `uploads/source` luôn là `.webp`, cạnh dài tối đa 2000px (svg giữ nguyên). Script Gemini và `make-band.php` tự làm (dòng `WEBP:`). Ảnh có sẵn/chép tay: `php -d xdebug.mode=off .claude/skills/gemini-web-image/scripts/optimize-image.php <ảnh>` rồi sửa đường dẫn trong field ảnh sang `.webp`.
-- ⛔ Resize: upload qua admin thì CMS tự sinh thumbnail/medium/large, còn ảnh ghi thẳng vào `uploads/source` thì không → thiếu là `Image::large()` 404 ("IMAGE NOT AVAILABLE"). Script Gemini tự chạy `media-variants.php` khi lưu vào `uploads/source` (in dòng `VARIANTS:`). Không thấy dòng đó, hoặc ảnh tạo/sửa bằng cách khác (vd `make-band.php`), thì tự chạy:
+- ⛔ Resize: upload qua admin thì CMS tự sinh thumbnail/medium/large, còn ảnh ghi thẳng vào `uploads/source` thì không → thiếu là `Image::large()` 404 ("IMAGE NOT AVAILABLE"). Nếu chưa có `gemini-image.config.json`, script Gemini tự chạy `media-variants.php` khi lưu vào `uploads/source` (in dòng `VARIANTS:`). Với ảnh tạo hoặc sửa bằng cách khác (vd `make-band.php`), chạy:
   `php -d xdebug.mode=off .claude/skills/page-builder/scripts/media-variants.php demo` (ghi đè ảnh cùng tên thì thêm `--force`).
 - ⛔ Gắn ảnh vào Page Builder: `section:get` bản live mới nhất ngay trước `section:set`, chỉ vá đúng key ảnh (img/image/bannerImage/alt), so diff trước khi publish — người dùng có thể đang sửa tay song song.
 - Sau khi gắn: tải trang kiểm ảnh mới có trong HTML; khung đặc biệt (dẹt, slider) thì xem bằng Playwright ở desktop + mobile.

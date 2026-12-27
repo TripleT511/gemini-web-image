@@ -9,7 +9,7 @@
 //   --timeout <giây>  thời gian chờ ảnh tối đa (mặc định 180)
 //   --keep-open       không đóng trình duyệt sau khi xong (để debug)
 //   --keep-watermark  không xoá logo ngôi sao Gemini (mặc định tự xoá, xem watermark-core.js)
-// Ảnh có sẵn:  node gemini-image.mjs clean <ảnh>   (chỉ xoá logo + sinh bản resize)
+// Ảnh có sẵn:  node gemini-image.mjs clean <ảnh>   (xoá logo, đổi WebP, tạo bản resize theo cấu hình)
 //
 // Biến môi trường:
 //   GEMINI_PROFILE_DIR  thư mục profile trình duyệt (mặc định ~/.gemini-playwright-profile)
@@ -34,9 +34,47 @@ try {
   process.exit(2);
 }
 
-// SkillDo: ảnh ghi thẳng vào storage/uploads/source không qua upload của CMS nên không có bản
-// thumbnail/medium/large -> tự chạy media-variants.php của page-builder (nếu dự án có).
+const OPTIMIZE_IMAGE_SCRIPT = fileURLToPath(new URL("./optimize-image.php", import.meta.url));
+
 function makeVariants(out, force) {
+  const config = path.resolve("gemini-image.config.json");
+  if (!fs.existsSync(config)) {
+    makePageBuilderVariants(out, force);
+    return;
+  }
+
+  let variants;
+  try {
+    const contents = fs.readFileSync(config, "utf8").replace(/^\uFEFF/, "");
+    ({ variants } = JSON.parse(contents));
+    if (!Array.isArray(variants) || variants.some((variant) =>
+      typeof variant?.name !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(variant.name) ||
+      !Number.isSafeInteger(variant.max) || variant.max < 1
+    )) {
+      throw new Error("variants phải là danh sách gồm name (chữ thường, số, dấu gạch ngang) và max (số nguyên dương)");
+    }
+    if (new Set(variants.map(({ name }) => name)).size !== variants.length) {
+      throw new Error("tên các bản resize phải khác nhau");
+    }
+  } catch (error) {
+    console.warn(`CẢNH BÁO: cấu hình resize ${config}: ${error.message}`);
+    return;
+  }
+
+  const { dir, name: basename } = path.parse(out);
+  for (const { name, max } of variants) {
+    const variant = path.join(dir, `${basename}-${name}.webp`);
+    const result = runImageOptimizer(out, [`--max=${max}`, `--output=${variant}`]);
+    if (result.status !== 0) {
+      console.warn(`CẢNH BÁO: không tạo được bản resize ${variant}: ${(result.stderr || result.error?.message || "").trim().slice(0, 300)}`);
+      continue;
+    }
+    console.log(`VARIANTS: ${variant}`);
+  }
+}
+
+// Gọi công cụ resize của Page Builder nếu dự án đã có tích hợp này.
+function makePageBuilderVariants(out, force) {
   const norm = out.replace(/\\/g, "/");
   const m = norm.match(/^(.*)\/storage\/uploads\/source\/(.+)$/);
   if (!m) return;
@@ -48,12 +86,15 @@ function makeVariants(out, force) {
   console.log(r.status === 0 ? `VARIANTS: đã sinh thumbnail/medium/large (${sub})` : `CẢNH BÁO: media-variants lỗi: ${(r.stderr || r.error?.message || "").trim().slice(0, 300)}`);
 }
 
+function runImageOptimizer(out, args) {
+  return spawnSync("php", ["-d", "xdebug.mode=off", OPTIMIZE_IMAGE_SCRIPT, out, ...args], { encoding: "utf8" });
+}
+
 // Đổi ảnh vừa lưu sang .webp, cạnh dài tối đa --max (mặc định 2000px) bằng optimize-image.php (PHP + GD).
 // Trả về đường dẫn mới (đuôi .webp); thiếu PHP/GD hoặc có --no-webp thì giữ nguyên file.
 function optimizeImage(out) {
   if (flag("--no-webp")) return out;
-  const script = fileURLToPath(new URL("./optimize-image.php", import.meta.url));
-  const r = spawnSync("php", ["-d", "xdebug.mode=off", script, out, `--max=${opt("--max", "2000")}`], { encoding: "utf8" });
+  const r = runImageOptimizer(out, [`--max=${opt("--max", "2000")}`]);
   const m = (r.stdout || "").match(/^WEBP: (.+?) \(\d+x\d+/m);
   if (r.status !== 0 || !m) {
     console.log(`CẢNH BÁO: không đổi được sang webp, giữ ảnh gốc: ${(r.stderr || r.error?.message || r.stdout || "").trim().slice(0, 300)}`);
@@ -103,7 +144,7 @@ if (!["login", "gen", "clean"].includes(mode) || (mode !== "login" && !prompt)) 
   process.exit(2);
 }
 
-// clean: chỉ xoá watermark cho ảnh đã có (vd ảnh tạo trước khi có bước này).
+// clean: áp dụng pipeline xử lý cho ảnh có sẵn.
 if (mode === "clean") {
   const out = path.resolve(prompt);
   const browser = await chromium.launch({ channel: "chrome" }).catch(() => chromium.launch());
