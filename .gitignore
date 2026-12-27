@@ -1,0 +1,8 @@
+node_modules/
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Profile trình duyệt chứa phiên đăng nhập Gemini.
+.gemini-playwright-profile/
+.gemini-chrome-cdp/
+.gemini-profile-*/
